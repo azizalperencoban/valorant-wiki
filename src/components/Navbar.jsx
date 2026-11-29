@@ -1,5 +1,13 @@
 import { Link } from "react-router-dom";
 
+const NAV_LINKS = [
+  { to: "/", label: "Home" },
+  { to: "/agents", label: "Agents" },
+  { to: "/weapons", label: "Weapons" },
+  { to: "/maps", label: "Maps" },
+  { to: "/daily", label: "Daily Game", highlight: true },
+];
+
 function Navbar({ favoritesCount }) {
   return (
     <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-50">
@@ -9,31 +17,20 @@ function Navbar({ favoritesCount }) {
         </Link>
 
         <ul className="flex flex-wrap items-center gap-5 text-sm md:text-base font-medium text-slate-300">
-          <li>
-            <Link to="/" className="hover:text-rose-400 transition">
-              Home
-            </Link>
-          </li>
-          <li>
-            <Link to="/agents" className="hover:text-rose-400 transition">
-              Agents
-            </Link>
-          </li>
-          <li>
-            <Link to="/weapons" className="hover:text-rose-400 transition">
-              Weapons
-            </Link>
-          </li>
-          <li>
-            <Link to="/maps" className="hover:text-rose-400 transition">
-              Maps
-            </Link>
-          </li>
-          <li>
-            <Link to="/daily" className="text-rose-400 hover:text-rose-300 font-semibold transition">
-              Daily Game
-            </Link>
-          </li>
+          {NAV_LINKS.map((link) => (
+            <li key={link.to}>
+              <Link
+                to={link.to}
+                className={
+                  link.highlight
+                    ? "text-rose-400 hover:text-rose-300 font-semibold transition"
+                    : "hover:text-rose-400 transition"
+                }
+              >
+                {link.label}
+              </Link>
+            </li>
+          ))}
           <li>
             <Link
               to="/favorites"

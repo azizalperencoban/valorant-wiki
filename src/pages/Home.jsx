@@ -1,5 +1,23 @@
 import { Link } from "react-router-dom";
 
+const SECTIONS = [
+  {
+    to: "/agents",
+    title: "Agents",
+    description: "Discover all playable agents, their roles, and unique abilities.",
+  },
+  {
+    to: "/weapons",
+    title: "Weapons",
+    description: "Browse rifles, pistols, snipers, and inspect their stats and prices.",
+  },
+  {
+    to: "/maps",
+    title: "Maps",
+    description: "View all competitive and casual maps with coordinates and layouts.",
+  },
+];
+
 function Home() {
   return (
     <section className="max-w-6xl mx-auto px-4 py-16">
@@ -35,41 +53,18 @@ function Home() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Link
-          to="/agents"
-          className="bg-slate-800 border border-slate-700 p-8 rounded-xl hover:border-rose-500 transition group"
-        >
-          <h2 className="text-2xl font-bold text-white group-hover:text-rose-400 mb-2">
-            Agents
-          </h2>
-          <p className="text-slate-400">
-            Discover all playable agents, their roles, and unique abilities.
-          </p>
-        </Link>
-
-        <Link
-          to="/weapons"
-          className="bg-slate-800 border border-slate-700 p-8 rounded-xl hover:border-rose-500 transition group"
-        >
-          <h2 className="text-2xl font-bold text-white group-hover:text-rose-400 mb-2">
-            Weapons
-          </h2>
-          <p className="text-slate-400">
-            Browse rifles, pistols, snipers, and inspect their stats and prices.
-          </p>
-        </Link>
-
-        <Link
-          to="/maps"
-          className="bg-slate-800 border border-slate-700 p-8 rounded-xl hover:border-rose-500 transition group"
-        >
-          <h2 className="text-2xl font-bold text-white group-hover:text-rose-400 mb-2">
-            Maps
-          </h2>
-          <p className="text-slate-400">
-            View all competitive and casual maps with coordinates and layouts.
-          </p>
-        </Link>
+        {SECTIONS.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            className="bg-slate-800 border border-slate-700 p-8 rounded-xl hover:border-rose-500 transition group"
+          >
+            <h2 className="text-2xl font-bold text-white group-hover:text-rose-400 mb-2">
+              {item.title}
+            </h2>
+            <p className="text-slate-400">{item.description}</p>
+          </Link>
+        ))}
       </div>
     </section>
   );

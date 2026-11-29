@@ -1,23 +1,33 @@
 import { useState, useEffect } from "react";
 import { getAgents } from "../services/api";
 
+const MAX_ATTEMPTS = 6;
+const STORAGE_KEY = "valorant_daily_game";
+const BLUR_LEVELS = ["blur-xl", "blur-xl", "blur-md", "blur-md", "blur-sm", "blur-sm"];
+
 function getTodayString() {
   return new Date().toISOString().slice(0, 10);
 }
 
 function getDailyIndex(total) {
   const today = getTodayString();
-  let hash = 0;
+  let sum = 0;
   for (let i = 0; i < today.length; i++) {
-    hash = (hash * 31 + today.charCodeAt(i)) % total;
+    sum += today.charCodeAt(i);
   }
-  return hash;
+  return sum % total;
 }
 
-function censorAgentName(text, name) {
-  if (!text || !name) return "";
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(escaped, "gi"), "???");
+function getSavedDaily() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && saved.date === getTodayString()) {
+      return { guesses: saved.guesses || [], won: Boolean(saved.won) };
+    }
+  } catch {
+    localStorage.removeItem(STORAGE_KEY);
+  }
+  return { guesses: [], won: false };
 }
 
 function DailyGame() {
@@ -28,33 +38,17 @@ function DailyGame() {
   const [isPractice, setIsPractice] = useState(false);
   const [practiceIndex, setPracticeIndex] = useState(0);
   const [selectedId, setSelectedId] = useState("");
-  const [guesses, setGuesses] = useState([]);
-  const [won, setWon] = useState(false);
-
-  const maxAttempts = 6;
+  const [guesses, setGuesses] = useState(() => getSavedDaily().guesses);
+  const [won, setWon] = useState(() => getSavedDaily().won);
 
   useEffect(() => {
     async function fetchAgents() {
       try {
-        setLoading(true);
         const data = await getAgents();
         const sorted = [...data].sort((a, b) =>
           a.displayName.localeCompare(b.displayName)
         );
         setAgents(sorted);
-
-        const savedRaw = localStorage.getItem("valorant_daily_game");
-        if (savedRaw) {
-          try {
-            const saved = JSON.parse(savedRaw);
-            if (saved.date === getTodayString()) {
-              setGuesses(saved.guesses || []);
-              setWon(Boolean(saved.won));
-            }
-          } catch {
-            localStorage.removeItem("valorant_daily_game");
-          }
-        }
       } catch (err) {
         setError(err.message);
       } finally {
@@ -82,11 +76,8 @@ function DailyGame() {
 
   const targetIndex = isPractice ? practiceIndex : getDailyIndex(agents.length);
   const targetAgent = agents[targetIndex];
-  const isGameOver = won || guesses.length >= maxAttempts;
-
-  const availableAgents = agents.filter(
-    (agent) => !guesses.includes(agent.uuid)
-  );
+  const isGameOver = won || guesses.length >= MAX_ATTEMPTS;
+  const availableAgents = agents.filter((agent) => !guesses.includes(agent.uuid));
 
   function handleGuess(e) {
     e.preventDefault();
@@ -101,7 +92,7 @@ function DailyGame() {
 
     if (!isPractice) {
       localStorage.setItem(
-        "valorant_daily_game",
+        STORAGE_KEY,
         JSON.stringify({
           date: getTodayString(),
           guesses: updatedGuesses,
@@ -112,43 +103,82 @@ function DailyGame() {
   }
 
   function startRandomPractice() {
-    const randomIdx = Math.floor(Math.random() * agents.length);
     setIsPractice(true);
-    setPracticeIndex(randomIdx);
+    setPracticeIndex(Math.floor(Math.random() * agents.length));
     setGuesses([]);
     setWon(false);
     setSelectedId("");
   }
 
   function backToDaily() {
+    const saved = getSavedDaily();
     setIsPractice(false);
     setSelectedId("");
-    const savedRaw = localStorage.getItem("valorant_daily_game");
-    if (savedRaw) {
-      const saved = JSON.parse(savedRaw);
-      if (saved.date === getTodayString()) {
-        setGuesses(saved.guesses || []);
-        setWon(Boolean(saved.won));
-        return;
-      }
-    }
-    setGuesses([]);
-    setWon(false);
+    setGuesses(saved.guesses);
+    setWon(saved.won);
   }
 
-  let blurClass = "blur-xl";
-  if (isGameOver) {
-    blurClass = "blur-none";
-  } else if (guesses.length >= 4) {
-    blurClass = "blur-sm";
-  } else if (guesses.length >= 2) {
-    blurClass = "blur-md";
-  }
+  const blurClass = isGameOver
+    ? "blur-none"
+    : BLUR_LEVELS[guesses.length] || "blur-sm";
 
   const basicAbility = targetAgent.abilities?.[0];
   const ultimateAbility =
     targetAgent.abilities?.find((a) => a.slot === "Ultimate") ||
     targetAgent.abilities?.[targetAgent.abilities.length - 1];
+
+  const clues = [
+    {
+      label: "Clue 1 — Role",
+      unlockAt: 0,
+      content: (
+        <p className="text-slate-200 font-medium">
+          {targetAgent.role?.displayName || "Unknown"}
+        </p>
+      ),
+    },
+    {
+      label: "Clue 2 — Basic Ability",
+      unlockAt: 1,
+      content: (
+        <div className="flex items-center gap-3 mt-1">
+          {basicAbility?.displayIcon && (
+            <img
+              src={basicAbility.displayIcon}
+              alt="Ability"
+              className="w-8 h-8 object-contain"
+            />
+          )}
+          <p className="text-slate-200 font-medium">{basicAbility?.displayName}</p>
+        </div>
+      ),
+    },
+    {
+      label: "Clue 3 — Ultimate Ability",
+      unlockAt: 2,
+      content: (
+        <div className="flex items-center gap-3 mt-1">
+          {ultimateAbility?.displayIcon && (
+            <img
+              src={ultimateAbility.displayIcon}
+              alt="Ultimate"
+              className="w-8 h-8 object-contain"
+            />
+          )}
+          <p className="text-slate-200 font-medium">{ultimateAbility?.displayName}</p>
+        </div>
+      ),
+    },
+    {
+      label: "Clue 4 — Agent Bio",
+      unlockAt: 3,
+      content: (
+        <p className="text-slate-300 text-sm mt-1">
+          {targetAgent.description?.replaceAll(targetAgent.displayName, "???")}
+        </p>
+      ),
+    },
+  ];
 
   return (
     <section className="max-w-4xl mx-auto px-4 py-10">
@@ -160,7 +190,7 @@ function DailyGame() {
           <p className="text-slate-400 text-sm mt-1">
             {isPractice
               ? "Unlimited practice mode — guess the mystery agent!"
-              : `Daily Challenge (${getTodayString()}) — Attempts: ${guesses.length} / ${maxAttempts}`}
+              : `Daily Challenge (${getTodayString()}) — Attempts: ${guesses.length} / ${MAX_ATTEMPTS}`}
           </p>
         </div>
 
@@ -196,87 +226,29 @@ function DailyGame() {
           </span>
         </div>
 
-    
         <div className="md:col-span-2 space-y-3">
           <h2 className="text-xl font-bold text-white mb-2">Clues</h2>
-
-        
-          <div className="bg-slate-900 border border-slate-700 p-3.5 rounded-xl">
-            <span className="text-xs uppercase font-bold text-rose-400 block">
-              Clue 1 — Role
-            </span>
-            <p className="text-slate-200 font-medium">
-              {targetAgent.role?.displayName || "Unknown"}
-            </p>
-          </div>
-
-         
-          <div className="bg-slate-900 border border-slate-700 p-3.5 rounded-xl">
-            <span className="text-xs uppercase font-bold text-rose-400 block">
-              Clue 2 — Basic Ability
-            </span>
-            {guesses.length >= 1 || isGameOver ? (
-              <div className="flex items-center gap-3 mt-1">
-                {basicAbility?.displayIcon && (
-                  <img
-                    src={basicAbility.displayIcon}
-                    alt="Ability"
-                    className="w-8 h-8 object-contain"
-                  />
+          {clues.map((clue) => {
+            const isUnlocked = guesses.length >= clue.unlockAt || isGameOver;
+            return (
+              <div
+                key={clue.label}
+                className="bg-slate-900 border border-slate-700 p-3.5 rounded-xl"
+              >
+                <span className="text-xs uppercase font-bold text-rose-400 block">
+                  {clue.label}
+                </span>
+                {isUnlocked ? (
+                  clue.content
+                ) : (
+                  <p className="text-slate-500 text-sm">
+                    Unlocks after {clue.unlockAt} wrong{" "}
+                    {clue.unlockAt === 1 ? "guess" : "guesses"}
+                  </p>
                 )}
-                <p className="text-slate-200 font-medium">
-                  {basicAbility?.displayName}
-                </p>
               </div>
-            ) : (
-              <p className="text-slate-500 text-sm">
-                Unlocks after 1 wrong guess
-              </p>
-            )}
-          </div>
-
-          <div className="bg-slate-900 border border-slate-700 p-3.5 rounded-xl">
-            <span className="text-xs uppercase font-bold text-rose-400 block">
-              Clue 3 — Ultimate Ability
-            </span>
-            {guesses.length >= 2 || isGameOver ? (
-              <div className="flex items-center gap-3 mt-1">
-                {ultimateAbility?.displayIcon && (
-                  <img
-                    src={ultimateAbility.displayIcon}
-                    alt="Ultimate"
-                    className="w-8 h-8 object-contain"
-                  />
-                )}
-                <p className="text-slate-200 font-medium">
-                  {ultimateAbility?.displayName}
-                </p>
-              </div>
-            ) : (
-              <p className="text-slate-500 text-sm">
-                Unlocks after 2 wrong guesses
-              </p>
-            )}
-          </div>
-
-    
-          <div className="bg-slate-900 border border-slate-700 p-3.5 rounded-xl">
-            <span className="text-xs uppercase font-bold text-rose-400 block">
-              Clue 4 — Agent Bio
-            </span>
-            {guesses.length >= 3 || isGameOver ? (
-              <p className="text-slate-300 text-sm mt-1">
-                {censorAgentName(
-                  targetAgent.description,
-                  targetAgent.displayName
-                )}
-              </p>
-            ) : (
-              <p className="text-slate-500 text-sm">
-                Unlocks after 3 wrong guesses
-              </p>
-            )}
-          </div>
+            );
+          })}
         </div>
       </div>
 
@@ -334,51 +306,48 @@ function DailyGame() {
         <div>
           <h3 className="text-lg font-bold text-white mb-3">Your Guesses</h3>
           <div className="space-y-2">
-            {guesses
-              .slice()
-              .reverse()
-              .map((guessId) => {
-                const guessedAgent = agents.find((a) => a.uuid === guessId);
-                if (!guessedAgent) return null;
-                const isCorrect = guessedAgent.uuid === targetAgent.uuid;
+            {[...guesses].reverse().map((guessId) => {
+              const guessedAgent = agents.find((a) => a.uuid === guessId);
+              if (!guessedAgent) return null;
+              const isCorrect = guessedAgent.uuid === targetAgent.uuid;
 
-                return (
-                  <div
-                    key={guessId}
-                    className={`flex items-center justify-between p-3 rounded-xl border ${
+              return (
+                <div
+                  key={guessId}
+                  className={`flex items-center justify-between p-3 rounded-xl border ${
+                    isCorrect
+                      ? "bg-emerald-950/50 border-emerald-600"
+                      : "bg-slate-800 border-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={guessedAgent.displayIcon}
+                      alt={guessedAgent.displayName}
+                      className="w-10 h-10 object-contain rounded-lg bg-slate-900 p-1"
+                    />
+                    <div>
+                      <span className="font-bold text-white block">
+                        {guessedAgent.displayName}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {guessedAgent.role?.displayName}
+                      </span>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`text-sm font-bold px-3 py-1 rounded-lg ${
                       isCorrect
-                        ? "bg-emerald-950/50 border-emerald-600"
-                        : "bg-slate-800 border-slate-700"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-rose-600/20 text-rose-400"
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={guessedAgent.displayIcon}
-                        alt={guessedAgent.displayName}
-                        className="w-10 h-10 object-contain rounded-lg bg-slate-900 p-1"
-                      />
-                      <div>
-                        <span className="font-bold text-white block">
-                          {guessedAgent.displayName}
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          {guessedAgent.role?.displayName}
-                        </span>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`text-sm font-bold px-3 py-1 rounded-lg ${
-                        isCorrect
-                          ? "bg-emerald-600 text-white"
-                          : "bg-rose-600/20 text-rose-400"
-                      }`}
-                    >
-                      {isCorrect ? "Correct!" : "Wrong"}
-                    </span>
-                  </div>
-                );
-              })}
+                    {isCorrect ? "Correct!" : "Wrong"}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
